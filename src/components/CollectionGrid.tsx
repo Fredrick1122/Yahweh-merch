@@ -80,6 +80,7 @@ function CollectionCard({
             side={activeSide}
             alt={`${product.name} in ${variant.color}`}
             lazy={true}
+            sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 31vw"
           />
         </button>
 
@@ -205,7 +206,7 @@ export function CollectionGrid({
   );
 
   return (
-    <section id="collection" className="bg-brand-bg py-24 md:py-32">
+    <section id="collection" className="surface-linen bg-brand-bg py-24 md:py-32">
       <div className="mx-auto max-w-7xl px-6 md:px-10 lg:px-12">
         <div className="mb-10 flex flex-col justify-between gap-6 hairline-b pb-8 md:flex-row md:items-end">
           <div>

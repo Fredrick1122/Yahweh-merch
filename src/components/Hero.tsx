@@ -28,7 +28,7 @@ export function Hero({ onSelectProduct, ready }: HeroProps) {
     <section
       id="top"
       ref={sectionRef}
-      className="relative flex min-h-[100svh] w-full items-center overflow-x-clip bg-brand-bg pt-24 pb-16 md:pt-28 md:pb-20"
+      className="surface-paper relative flex min-h-[100svh] w-full items-center overflow-x-clip bg-brand-bg pt-24 pb-16 md:pt-28 md:pb-20"
     >
       {/* Breathing soft neutral spotlight illumination */}
       <div
@@ -126,6 +126,8 @@ export function Hero({ onSelectProduct, ready }: HeroProps) {
                     side={heroSide}
                     alt={heroProduct.name}
                     lazy={false}
+                    priority={true}
+                    sizes="(max-width: 1024px) 92vw, 560px"
                     className="animate-hero-zoom"
                   />
                 </button>

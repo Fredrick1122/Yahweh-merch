@@ -18,7 +18,13 @@ export function BrandMark({
     return (
       <img
         src={BRAND_CONFIG.logoUrl}
+        srcSet={BRAND_CONFIG.logoSrcSet}
+        sizes={size === 'sm' ? '96px' : size === 'lg' ? '140px' : '120px'}
+        width={280}
+        height={227}
         alt={BRAND_CONFIG.name}
+        loading={size === 'sm' ? 'lazy' : 'eager'}
+        decoding="async"
         referrerPolicy="no-referrer"
         className={`${heightClass} w-auto object-contain select-none ${
           tone === 'adaptive' ? 'logo-adaptive' : 'mix-blend-screen'

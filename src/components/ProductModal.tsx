@@ -134,6 +134,7 @@ export function ProductModal({
             side={side}
             alt={`${product.name} in ${activeVariant.color}`}
             lazy={false}
+            sizes="(max-width: 768px) 94vw, 520px"
           />
 
           {activeVariant.hasBackMockup && (

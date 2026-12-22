@@ -1,10 +1,65 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { BRAND_CONFIG } from '../data/catalog';
 import { useInView } from '../hooks/useMotion';
 
 interface StudioLookbookProps {
   onSelectProduct: (productId: string, variantIndex?: number) => void;
+}
+
+function LookbookCard({
+  item,
+  onSelect,
+}: {
+  item: (typeof BRAND_CONFIG.lookbook)[number];
+  onSelect: (productId: string, variantIndex?: number) => void;
+}) {
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(item.productId, item.variantIndex)}
+      className="group flex flex-col text-left focus-visible:outline-2"
+    >
+      <div
+        className={`relative aspect-[3/4] w-full overflow-hidden hairline-all ${
+          !loaded ? 'image-skeleton' : 'bg-brand-bg'
+        }`}
+      >
+        <img
+          src={item.image}
+          srcSet={item.srcSet}
+          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 47vw, 24vw"
+          width={item.width}
+          height={item.height}
+          alt={item.alt}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)}
+          className={`h-full w-full object-cover object-top transition-all duration-700 ease-out group-hover:scale-[1.045] ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </div>
+
+      <div className="mt-3.5 flex items-baseline justify-between gap-2">
+        <div>
+          <h3 className="font-display text-[19px] font-normal text-brand-primary">
+            {item.title}
+          </h3>
+          <p className="mt-0.5 text-[12px] text-brand-secondary">
+            {item.caption}
+          </p>
+        </div>
+        <ArrowUpRight
+          className="h-4 w-4 shrink-0 stroke-[1.5] text-brand-secondary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-primary"
+          aria-hidden="true"
+        />
+      </div>
+    </button>
+  );
 }
 
 export function StudioLookbook({ onSelectProduct }: StudioLookbookProps) {
@@ -15,7 +70,7 @@ export function StudioLookbook({ onSelectProduct }: StudioLookbookProps) {
     <section
       id="lookbook"
       aria-label="Studio Lookbook"
-      className="bg-brand-surface hairline-t py-24 md:py-32"
+      className="surface-paper bg-brand-surface hairline-t py-24 md:py-32"
     >
       <div className="mx-auto max-w-7xl px-6 md:px-10 lg:px-12">
         <div
@@ -40,38 +95,11 @@ export function StudioLookbook({ onSelectProduct }: StudioLookbookProps) {
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-7">
           {BRAND_CONFIG.lookbook.map((item) => (
-            <button
+            <LookbookCard
               key={item.id}
-              type="button"
-              onClick={() => onSelectProduct(item.productId, item.variantIndex)}
-              className="group flex flex-col text-left focus-visible:outline-2"
-            >
-              <div className="relative aspect-[3/4] w-full overflow-hidden bg-brand-bg hairline-all">
-                <img
-                  src={item.image}
-                  alt={item.alt}
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.045]"
-                />
-              </div>
-
-              <div className="mt-3.5 flex items-baseline justify-between gap-2">
-                <div>
-                  <h3 className="font-display text-[19px] font-normal text-brand-primary">
-                    {item.title}
-                  </h3>
-                  <p className="mt-0.5 text-[12px] text-brand-secondary">
-                    {item.caption}
-                  </p>
-                </div>
-                <ArrowUpRight
-                  className="h-4 w-4 shrink-0 stroke-[1.5] text-brand-secondary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-primary"
-                  aria-hidden="true"
-                />
-              </div>
-            </button>
+              item={item}
+              onSelect={onSelectProduct}
+            />
           ))}
         </div>
       </div>

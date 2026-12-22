@@ -32,8 +32,13 @@ export function BrandStory() {
           >
             <img
               src={BRAND_CONFIG.goldLogoUrl}
+              srcSet={BRAND_CONFIG.goldLogoSrcSet}
+              sizes="(max-width: 1024px) 84vw, 448px"
+              width={900}
+              height={454}
               alt={`${BRAND_CONFIG.name} 3D emblem`}
               loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="animate-float-slow h-auto w-full object-contain drop-shadow-[0_24px_48px_rgba(0,0,0,0.65)]"
             />

@@ -88,6 +88,7 @@ export function TeeCarousel({ products, onSelectProduct }: TeeCarouselProps) {
                     side={product.defaultSide}
                     alt={product.name}
                     lazy={true}
+                    sizes="(max-width: 640px) 235px, 270px"
                     className="transition-transform duration-500 ease-out group-hover:scale-[1.04]"
                   />
                 </div>

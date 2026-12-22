@@ -11,6 +11,18 @@ interface LoadingScreenProps {
 export function LoadingScreen({ onComplete }: LoadingScreenProps) {
   const reducedMotion = usePrefersReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [useStaticFallback] = useState<boolean>(() => {
+    if (typeof navigator === 'undefined') return false;
+    const conn = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (!conn) return false;
+    return Boolean(
+      conn.saveData ||
+        conn.effectiveType === 'slow-2g' ||
+        conn.effectiveType === '2g'
+    );
+  });
   const [phase, setPhase] = useState<'visible' | 'leaving' | 'done'>(() => {
     if (typeof window === 'undefined') return 'done';
     try {
@@ -88,23 +100,32 @@ export function LoadingScreen({ onComplete }: LoadingScreenProps) {
       }`}
     >
       <div className="relative flex w-full max-w-lg flex-col items-center justify-center px-6">
-        <div className="relative aspect-video w-full overflow-hidden">
-          <video
-            ref={videoRef}
-            src={BRAND_CONFIG.logoAnimationUrl}
-            muted
-            playsInline
-            autoPlay
-            preload="auto"
-            aria-hidden="true"
-            className="animate-loader-logo h-full w-full object-contain"
-          />
-          <img
-            src={BRAND_CONFIG.logoUrl}
-            alt={BRAND_CONFIG.name}
-            referrerPolicy="no-referrer"
-            className="pointer-events-none absolute inset-0 m-auto h-16 w-auto opacity-0 mix-blend-screen"
-          />
+        <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden">
+          {!useStaticFallback ? (
+            <video
+              ref={videoRef}
+              src={BRAND_CONFIG.logoAnimationUrl}
+              muted
+              playsInline
+              autoPlay
+              preload="metadata"
+              aria-hidden="true"
+              className="animate-loader-logo h-full w-full object-contain"
+            />
+          ) : (
+            <img
+              src={BRAND_CONFIG.logoUrl}
+              srcSet={BRAND_CONFIG.logoSrcSet}
+              sizes="180px"
+              width={280}
+              height={227}
+              alt={BRAND_CONFIG.name}
+              loading="eager"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="animate-loader-logo h-20 w-auto object-contain mix-blend-screen"
+            />
+          )}
         </div>
 
         <p className="mt-4 text-[11px] font-medium tracking-[0.26em] uppercase text-white/60">

@@ -7,11 +7,18 @@ export interface ColorVariant {
   color: string;
   /** Hex swatch shown in the color picker */
   swatchHex: string;
-  /** Uploaded mockup image path */
+  /** Optimized default mockup image path (WebP, max 900px wide) */
   image: string;
+  /** Responsive srcSet for phones (480w), tablets (736w/800w), and desktop (900w) */
+  srcSet?: string;
+  /** Optional higher-resolution srcSet used only for the Hero showcase (up to 1200w) */
+  heroSrcSet?: string;
+  /** Intrinsic image dimensions to prevent layout shift */
+  width?: number;
+  height?: number;
   /** Background tone behind the mockup frame so the image integrates seamlessly */
   frameBg: string;
-  /** Vertical sheet structure of the uploaded PNG (front top, back bottom) */
+  /** Vertical sheet structure of the uploaded mockup (front top, back bottom) */
   sheetLayout: SheetLayout;
   /** Whether this specific mockup includes a back-of-shirt graphic */
   hasBackMockup: boolean;
@@ -53,12 +60,14 @@ export interface BrandSpec {
 export const BRAND_CONFIG = {
   name: 'YAHWEH MERCH',
   tagline: 'Faith-inspired graphic tees crafted to wear the Word boldly.',
-  /** Exact uploaded brand logo (white YHWH / YAHWEH MERCH on black) */
-  logoUrl: '/assets/aistudio/YHWH_MERCH_BRAND_LOGO_21e371ba.png',
-  /** Exact uploaded 3D gold logo mark */
-  goldLogoUrl: '/assets/aistudio/3DLogoLab__1__534e0c1a.png',
-  /** Exact uploaded logo reveal animation MP4 */
-  logoAnimationUrl: '/assets/aistudio/YAHWEH_LOGO_ANIMATION_4e242b7d.mp4',
+  /** Exact uploaded brand logo converted to crisp WebP (5KB–11KB) */
+  logoUrl: '/assets/optimized/brand-logo-280.webp',
+  logoSrcSet: '/assets/optimized/brand-logo-280.webp 280w, /assets/optimized/brand-logo-560.webp 560w',
+  /** Exact uploaded 3D gold logo mark converted to WebP (14KB–30KB) */
+  goldLogoUrl: '/assets/optimized/brand-gold-logo-900.webp',
+  goldLogoSrcSet: '/assets/optimized/brand-gold-logo-480.webp 480w, /assets/optimized/brand-gold-logo-900.webp 900w',
+  /** Compressed uploaded logo reveal animation MP4 (79KB, down from 5.42MB) */
+  logoAnimationUrl: '/assets/optimized/yahweh-logo-anim.mp4',
   /** Primary & secondary WhatsApp / Call lines */
   whatsappPrimary: '233507273254',
   whatsappSecondary: '233597365182',
@@ -94,7 +103,11 @@ export const BRAND_CONFIG = {
       id: 'look-black',
       title: 'Jesus — Prince of Peace',
       caption: 'Black · Back graphic · M – 4XL',
-      image: '/src/assets/images/lookbook_jesus_black_1797936177937.jpg',
+      image: '/assets/optimized/lookbook-jesus-black-720.webp',
+      srcSet:
+        '/assets/optimized/lookbook-jesus-black-480.webp 480w, /assets/optimized/lookbook-jesus-black-720.webp 720w, /assets/optimized/lookbook-jesus-black-896.webp 896w',
+      width: 896,
+      height: 1200,
       alt: 'Black male model wearing the black YAHWEH MERCH Jesus — Prince of Peace T-shirt showing the back graphic in studio lighting',
       productId: 'jesus-prince-of-peace',
       variantIndex: 0,
@@ -103,7 +116,11 @@ export const BRAND_CONFIG = {
       id: 'look-brown',
       title: 'Go Move Mountains',
       caption: 'Brown · Matthew 17:20 · M – 4XL',
-      image: '/src/assets/images/lookbook_mountains_brown_1797936179009.jpg',
+      image: '/assets/optimized/lookbook-mountains-brown-720.webp',
+      srcSet:
+        '/assets/optimized/lookbook-mountains-brown-480.webp 480w, /assets/optimized/lookbook-mountains-brown-720.webp 720w, /assets/optimized/lookbook-mountains-brown-896.webp 896w',
+      width: 896,
+      height: 1200,
       alt: 'Black female model wearing the brown YAHWEH MERCH Go Move Mountains Matthew 17:20 T-shirt in studio lighting',
       productId: 'go-move-mountains',
       variantIndex: 0,
@@ -112,7 +129,11 @@ export const BRAND_CONFIG = {
       id: 'look-white',
       title: 'Preach The Gospel',
       caption: 'White · Mark 16:15 · M – 4XL',
-      image: '/src/assets/images/lookbook_preach_white_1797936178808.jpg',
+      image: '/assets/optimized/lookbook-preach-white-720.webp',
+      srcSet:
+        '/assets/optimized/lookbook-preach-white-480.webp 480w, /assets/optimized/lookbook-preach-white-720.webp 720w, /assets/optimized/lookbook-preach-white-896.webp 896w',
+      width: 896,
+      height: 1200,
       alt: 'Black male model wearing the white YAHWEH MERCH Preach The Gospel Mark 16:15 T-shirt in studio lighting',
       productId: 'preach-the-gospel',
       variantIndex: 1,
@@ -121,7 +142,11 @@ export const BRAND_CONFIG = {
       id: 'look-red',
       title: 'Love Like Jesus',
       caption: 'Red · John 15:12–13 · M – 4XL',
-      image: '/src/assets/images/lookbook_love_red_1797936180288.jpg',
+      image: '/assets/optimized/lookbook-love-red-720.webp',
+      srcSet:
+        '/assets/optimized/lookbook-love-red-480.webp 480w, /assets/optimized/lookbook-love-red-720.webp 720w, /assets/optimized/lookbook-love-red-896.webp 896w',
+      width: 896,
+      height: 1200,
       alt: 'Black female model wearing the red YAHWEH MERCH Love Like Jesus John 15:12–13 T-shirt in studio lighting',
       productId: 'love-like-jesus',
       variantIndex: 2,
@@ -208,7 +233,13 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/JESUS_a83f9446.png',
+        image: '/assets/optimized/jesus-900.webp',
+        srcSet:
+          '/assets/optimized/jesus-480.webp 480w, /assets/optimized/jesus-800.webp 800w, /assets/optimized/jesus-900.webp 900w',
+        heroSrcSet:
+          '/assets/optimized/jesus-480.webp 480w, /assets/optimized/jesus-800.webp 800w, /assets/optimized/jesus-1200.webp 1200w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -232,7 +263,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/EZEKIEL_36_26_MOCKUP_f160b734.png',
+        image: '/assets/optimized/ezekiel-36-26-736.webp',
+        srcSet:
+          '/assets/optimized/ezekiel-36-26-480.webp 480w, /assets/optimized/ezekiel-36-26-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -256,7 +291,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Brown',
         swatchHex: '#4E3324',
-        image: '/assets/aistudio/GO_MOVE_MOUNTAINS_BROWN_849183ec.png',
+        image: '/assets/optimized/go-move-mountains-brown-900.webp',
+        srcSet:
+          '/assets/optimized/go-move-mountains-brown-480.webp 480w, /assets/optimized/go-move-mountains-brown-800.webp 800w, /assets/optimized/go-move-mountains-brown-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -264,7 +303,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Red',
         swatchHex: '#9E2424',
-        image: '/assets/aistudio/GO_MOVE_MOUNTAINS_RED_88e02b02.png',
+        image: '/assets/optimized/go-move-mountains-red-900.webp',
+        srcSet:
+          '/assets/optimized/go-move-mountains-red-480.webp 480w, /assets/optimized/go-move-mountains-red-800.webp 800w, /assets/optimized/go-move-mountains-red-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -288,7 +331,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/LOVE_LIKE_JESUS_77eb0f8d.png',
+        image: '/assets/optimized/love-like-jesus-black-900.webp',
+        srcSet:
+          '/assets/optimized/love-like-jesus-black-480.webp 480w, /assets/optimized/love-like-jesus-black-800.webp 800w, /assets/optimized/love-like-jesus-black-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -296,7 +343,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Brown',
         swatchHex: '#4E3324',
-        image: '/assets/aistudio/LOVE_LIKE_JESUS_BROWN_bce50f70.png',
+        image: '/assets/optimized/love-like-jesus-brown-900.webp',
+        srcSet:
+          '/assets/optimized/love-like-jesus-brown-480.webp 480w, /assets/optimized/love-like-jesus-brown-800.webp 800w, /assets/optimized/love-like-jesus-brown-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -304,7 +355,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Red',
         swatchHex: '#9E2424',
-        image: '/assets/aistudio/LOVE_LIKE_JESUS_RED_dbfc7aa7.png',
+        image: '/assets/optimized/love-like-jesus-red-900.webp',
+        srcSet:
+          '/assets/optimized/love-like-jesus-red-480.webp 480w, /assets/optimized/love-like-jesus-red-800.webp 800w, /assets/optimized/love-like-jesus-red-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -328,7 +383,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/HE_FIRST_LOVED_US_MOCKUP_BLACK_8b6833d1.png',
+        image: '/assets/optimized/he-first-loved-us-black-736.webp',
+        srcSet:
+          '/assets/optimized/he-first-loved-us-black-480.webp 480w, /assets/optimized/he-first-loved-us-black-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -336,7 +395,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'White',
         swatchHex: '#FFFFFF',
-        image: '/assets/aistudio/HE_FIRST_LOVED_US_MOCKUP_1d1ce7a5.png',
+        image: '/assets/optimized/he-first-loved-us-white-736.webp',
+        srcSet:
+          '/assets/optimized/he-first-loved-us-white-480.webp 480w, /assets/optimized/he-first-loved-us-white-736.webp 736w',
+        width: 736,
+        height: 1308,
         frameBg: '#1D1B18',
         sheetLayout: 'stacked-178',
         hasBackMockup: true,
@@ -360,7 +423,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/HE_LEFT_THE_99_MOCKUP_BLACK_1714853d.png',
+        image: '/assets/optimized/he-left-99-black-736.webp',
+        srcSet:
+          '/assets/optimized/he-left-99-black-480.webp 480w, /assets/optimized/he-left-99-black-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -368,7 +435,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'White',
         swatchHex: '#FFFFFF',
-        image: '/assets/aistudio/HE_LEFT_THE_99_MOCKUP_WHITE_2dfc6417.png',
+        image: '/assets/optimized/he-left-99-white-736.webp',
+        srcSet:
+          '/assets/optimized/he-left-99-white-480.webp 480w, /assets/optimized/he-left-99-white-736.webp 736w',
+        width: 736,
+        height: 1308,
         frameBg: '#1D1B18',
         sheetLayout: 'stacked-178',
         hasBackMockup: true,
@@ -392,7 +463,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/PREACH_THE_GOSPEL_MOCKUP_BLACK_38ddd310.png',
+        image: '/assets/optimized/preach-gospel-black-736.webp',
+        srcSet:
+          '/assets/optimized/preach-gospel-black-480.webp 480w, /assets/optimized/preach-gospel-black-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -400,7 +475,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'White',
         swatchHex: '#FFFFFF',
-        image: '/assets/aistudio/PREACH_DESIGN_WHITE_19e78620.png',
+        image: '/assets/optimized/preach-gospel-white-736.webp',
+        srcSet:
+          '/assets/optimized/preach-gospel-white-480.webp 480w, /assets/optimized/preach-gospel-white-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#000000',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -424,7 +503,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black / Purple',
         swatchHex: '#7B2CBF',
-        image: '/assets/aistudio/SERVE_WHERE_THE_LORD_HAS_PLANTED_YOU_MOCKUP_2_7897c3ba.png',
+        image: '/assets/optimized/serve-planted-alt-736.webp',
+        srcSet:
+          '/assets/optimized/serve-planted-alt-480.webp 480w, /assets/optimized/serve-planted-alt-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -432,7 +515,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black / Pink',
         swatchHex: '#EC6A9F',
-        image: '/assets/aistudio/SERVE_WHERE_THE_LORD_HAS_PLANTED_YOU_MOCKUP_0ecb64f5.png',
+        image: '/assets/optimized/serve-planted-736.webp',
+        srcSet:
+          '/assets/optimized/serve-planted-480.webp 480w, /assets/optimized/serve-planted-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -456,7 +543,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/GO_MAKE_DISCIPLES_OF_ALL_NATIONS_487c8442.png',
+        image: '/assets/optimized/go-make-disciples-900.webp',
+        srcSet:
+          '/assets/optimized/go-make-disciples-480.webp 480w, /assets/optimized/go-make-disciples-800.webp 800w, /assets/optimized/go-make-disciples-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -480,7 +571,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/JESUS_IS_MY_HOPE_acd30acb.png',
+        image: '/assets/optimized/jesus-is-my-hope-900.webp',
+        srcSet:
+          '/assets/optimized/jesus-is-my-hope-480.webp 480w, /assets/optimized/jesus-is-my-hope-800.webp 800w, /assets/optimized/jesus-is-my-hope-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -503,7 +598,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Brown',
         swatchHex: '#4E3324',
-        image: '/assets/aistudio/GRACE_LOOKS_GOOD_ON_YOU_4251f909.png',
+        image: '/assets/optimized/grace-looks-good-900.webp',
+        srcSet:
+          '/assets/optimized/grace-looks-good-480.webp 480w, /assets/optimized/grace-looks-good-800.webp 800w, /assets/optimized/grace-looks-good-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -527,7 +626,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Green',
         swatchHex: '#5D8A41',
-        image: '/assets/aistudio/JESUS_BRING_NEW_WINE_bc119ce2.png',
+        image: '/assets/optimized/jesus-new-wine-900.webp',
+        srcSet:
+          '/assets/optimized/jesus-new-wine-480.webp 480w, /assets/optimized/jesus-new-wine-800.webp 800w, /assets/optimized/jesus-new-wine-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -550,7 +653,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Burgundy',
         swatchHex: '#4A2024',
-        image: '/assets/aistudio/CHRISTO_YO_TE_AMO_DESIGN_bc891b8f.png',
+        image: '/assets/optimized/christo-yo-te-amo-900.webp',
+        srcSet:
+          '/assets/optimized/christo-yo-te-amo-480.webp 480w, /assets/optimized/christo-yo-te-amo-800.webp 800w, /assets/optimized/christo-yo-te-amo-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -574,7 +681,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'White',
         swatchHex: '#FFFFFF',
-        image: '/assets/aistudio/JEREMIAH_DESIGN_MOCKUP_59a714c9.png',
+        image: '/assets/optimized/jeremiah-29-11-736.webp',
+        srcSet:
+          '/assets/optimized/jeremiah-29-11-480.webp 480w, /assets/optimized/jeremiah-29-11-736.webp 736w',
+        width: 736,
+        height: 1308,
         frameBg: '#1D1B18',
         sheetLayout: 'stacked-178',
         hasBackMockup: true,
@@ -598,7 +709,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/LABOURERS_OF_THE_11TH_HOUR_c5ec5f52.png',
+        image: '/assets/optimized/labourers-11th-hour-736.webp',
+        srcSet:
+          '/assets/optimized/labourers-11th-hour-480.webp 480w, /assets/optimized/labourers-11th-hour-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -622,7 +737,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/LOVE_IS_PATIENCE_BLACK_MOCKUP_4c5ef5bc.png',
+        image: '/assets/optimized/love-is-patience-736.webp',
+        srcSet:
+          '/assets/optimized/love-is-patience-480.webp 480w, /assets/optimized/love-is-patience-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -646,7 +765,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/MOCKUP_TRUST_IN_THE_LORD_81a807fa.png',
+        image: '/assets/optimized/trust-in-the-lord-736.webp',
+        srcSet:
+          '/assets/optimized/trust-in-the-lord-480.webp 480w, /assets/optimized/trust-in-the-lord-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -670,7 +793,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/WALK_BY_FAITH_MOCKUP_BLACK_78141f75.png',
+        image: '/assets/optimized/walk-by-faith-736.webp',
+        srcSet:
+          '/assets/optimized/walk-by-faith-480.webp 480w, /assets/optimized/walk-by-faith-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -694,7 +821,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'Black',
         swatchHex: '#141413',
-        image: '/assets/aistudio/WHATEVER_YOU_DO_MOCKUP_cd6135ab.png',
+        image: '/assets/optimized/whatever-you-do-736.webp',
+        srcSet:
+          '/assets/optimized/whatever-you-do-480.webp 480w, /assets/optimized/whatever-you-do-736.webp 736w',
+        width: 736,
+        height: 1472,
         frameBg: '#FFFFFF',
         sheetLayout: 'stacked-200',
         hasBackMockup: true,
@@ -718,7 +849,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'White',
         swatchHex: '#FFFFFF',
-        image: '/assets/aistudio/LORD_I_CANT_BUT_YOU_CAN_MOCKUP_18f672db.png',
+        image: '/assets/optimized/lord-i-cant-900.webp',
+        srcSet:
+          '/assets/optimized/lord-i-cant-480.webp 480w, /assets/optimized/lord-i-cant-800.webp 800w, /assets/optimized/lord-i-cant-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#000000',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -742,7 +877,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'White',
         swatchHex: '#FFFFFF',
-        image: '/assets/aistudio/PRAYER_CHANGES_THINGS_b5c6a104.png',
+        image: '/assets/optimized/prayer-changes-things-900.webp',
+        srcSet:
+          '/assets/optimized/prayer-changes-things-480.webp 480w, /assets/optimized/prayer-changes-things-800.webp 800w, /assets/optimized/prayer-changes-things-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#000000',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,
@@ -765,7 +904,11 @@ export const PRODUCTS: Product[] = [
       {
         color: 'White',
         swatchHex: '#FFFFFF',
-        image: '/assets/aistudio/PRAYER_MORE_GREEN_9a31ed5e.png',
+        image: '/assets/optimized/prayer-more-green-900.webp',
+        srcSet:
+          '/assets/optimized/prayer-more-green-480.webp 480w, /assets/optimized/prayer-more-green-800.webp 800w, /assets/optimized/prayer-more-green-900.webp 900w',
+        width: 900,
+        height: 1613,
         frameBg: '#000000',
         sheetLayout: 'stacked-179',
         hasBackMockup: true,

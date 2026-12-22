@@ -132,6 +132,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-brand-bg text-brand-primary transition-colors duration-250">
+      <div aria-hidden="true" className="paper-grain-overlay" />
       <LoadingScreen onComplete={handleIntroComplete} />
 
       <Navbar

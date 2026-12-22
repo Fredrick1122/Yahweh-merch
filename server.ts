@@ -715,9 +715,21 @@ async function createApp() {
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   });
 
+  // Cache immutable optimized WebP/MP4 media aggressively for repeat mobile visits
+  app.use('/assets/optimized', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    next();
+  });
+
   if (IS_PROD) {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir, { dotfiles: 'ignore', index: 'index.html' }));
+    app.use(
+      express.static(distDir, {
+        dotfiles: 'ignore',
+        index: 'index.html',
+        maxAge: '1h',
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.resolve(distDir, 'index.html'));
     });

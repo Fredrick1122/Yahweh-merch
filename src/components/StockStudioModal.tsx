@@ -386,7 +386,7 @@ export function StockStudioModal({
                     maxLength={400}
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://... or /assets/aistudio/..."
+                    placeholder="https://... or /assets/optimized/..."
                     className="h-10 w-full hairline-all bg-brand-surface px-3 text-[13px] text-brand-primary"
                   />
                 </div>
