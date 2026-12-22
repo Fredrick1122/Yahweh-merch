@@ -1,0 +1,287 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * BRAND COLOR TOKENS (Light & Dark modes)
+ * Semantic surface & ink tokens flip cleanly when <html class="dark"> is toggled.
+ */
+:root {
+  --brand-primary: #141413;
+  --brand-secondary: #5B5D60;
+  --brand-bg: #F3F2EE;
+  --brand-surface: #FFFFFF;
+  --brand-line: rgba(20, 20, 19, 0.11);
+  --brand-btn-bg: #141413;
+  --brand-btn-text: #FFFFFF;
+  --spotlight-inner: rgba(255, 255, 255, 0.92);
+  --spotlight-mid: rgba(255, 255, 255, 0.35);
+}
+
+.dark {
+  --brand-primary: #F5F4F0;
+  --brand-secondary: #A4A6AA;
+  --brand-bg: #0D0D0C;
+  --brand-surface: #161615;
+  --brand-line: rgba(245, 244, 240, 0.13);
+  --brand-btn-bg: #F5F4F0;
+  --brand-btn-text: #0D0D0C;
+  --spotlight-inner: rgba(255, 255, 255, 0.1);
+  --spotlight-mid: rgba(255, 255, 255, 0.03);
+}
+
+@theme {
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-secondary: var(--brand-secondary);
+  --color-brand-bg: var(--brand-bg);
+  --color-brand-surface: var(--brand-surface);
+  --color-brand-btn: var(--brand-btn-bg);
+  --color-brand-btn-text: var(--brand-btn-text);
+  --font-display: "Bodoni Moda", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--brand-bg);
+    color: var(--brand-primary);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+    transition: background-color 260ms ease, color 260ms ease;
+  }
+
+  body {
+    overflow-x: clip;
+    background-color: var(--brand-bg);
+    color: var(--brand-primary);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 3px;
+  }
+}
+
+/* Editorial slow hero zoom */
+@keyframes heroZoom {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.04);
+  }
+}
+
+.animate-hero-zoom {
+  animation: heroZoom 18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Soft ambient floating motion for showcase plates */
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 7s ease-in-out infinite;
+}
+
+/* Subtle spotlight breathing illumination */
+@keyframes spotlightPulse {
+  0%,
+  100% {
+    opacity: 0.86;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.animate-spotlight-pulse {
+  animation: spotlightPulse 9s ease-in-out infinite;
+}
+
+/* Continuous editorial marquee strip */
+@keyframes marqueeScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee {
+  animation: marqueeScroll 32s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Continuous swiping T-shirt carousel strip */
+@keyframes carouselSwipe {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-carousel-swipe {
+  animation: carouselSwipe 48s linear infinite;
+}
+
+.animate-carousel-swipe:hover,
+.animate-carousel-swipe:focus-within {
+  animation-play-state: paused;
+}
+
+/* Crisp modal & drawer entrance */
+@keyframes modalReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-modal-reveal {
+  animation: modalReveal 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes drawerSlideIn {
+  0% {
+    transform: translate3d(100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-drawer-in {
+  animation: drawerSlideIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Loader logo subtle fade & settle */
+@keyframes loaderLogoIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-loader-logo {
+  animation: loaderLogoIn 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Hero text entrance stagger */
+@keyframes riseIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-rise-in {
+  animation: riseIn 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Gentle scroll-triggered reveal */
+.reveal-fade {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition:
+    opacity 780ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 780ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-fade.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Respect user reduced motion settings */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .animate-hero-zoom,
+  .animate-float-slow,
+  .animate-spotlight-pulse,
+  .animate-marquee,
+  .animate-carousel-swipe,
+  .animate-modal-reveal,
+  .animate-drawer-in,
+  .animate-loader-logo,
+  .animate-rise-in {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .reveal-fade {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Subtle spotlight radial aura adapting to light and dark modes */
+.hero-spotlight {
+  background: radial-gradient(
+    ellipse 62% 58% at 50% 42%,
+    var(--spotlight-inner) 0%,
+    var(--spotlight-mid) 48%,
+    rgba(255, 255, 255, 0) 76%
+  );
+}
+
+.hairline-b {
+  border-bottom: 1px solid var(--brand-line);
+}
+
+.hairline-t {
+  border-top: 1px solid var(--brand-line);
+}
+
+.hairline-all {
+  border: 1px solid var(--brand-line);
+}
+
+/* Logo automatically adapts cleanly between light and dark backgrounds */
+.logo-adaptive {
+  filter: invert(1);
+  mix-blend-mode: multiply;
+}
+
+.dark .logo-adaptive {
+  filter: none;
+  mix-blend-mode: screen;
+}
