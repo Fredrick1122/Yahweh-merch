@@ -12,7 +12,6 @@ import {
 } from './server/catalogData.ts';
 import {
   createRateLimiter,
-  hashPassword,
   issueCaptchaChallenge,
   safeEqual,
   sanitizeHexColor,
@@ -21,8 +20,20 @@ import {
   sanitizeText,
   slugifyId,
   verifyMetaWebhookSignature,
-  verifyPassword,
 } from './server/security.ts';
+import {
+  createSessionToken as createStatelessToken,
+  getAdminPassword,
+  verifySessionToken,
+  type ApiRequest,
+  type ApiResponse,
+} from './api/_lib/auth.ts';
+import catalogHandler from './api/catalog.ts';
+import ordersHandler from './api/orders.ts';
+import adminProductsHandler from './api/admin/products.ts';
+import adminProductByIdHandler from './api/admin/products/[id].ts';
+import analyticsEventHandler from './api/analytics/event.ts';
+import adminAnalyticsHandler from './api/admin/analytics.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -71,31 +82,14 @@ function writeStore(next: StoreSchema): void {
   fs.renameSync(tempPath, STORE_PATH);
 }
 
-// In-memory admin sessions (never stored in localStorage on client)
-const adminSessions = new Map<string, number>();
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-
-function createSessionToken(): string {
-  const token = crypto.randomBytes(32).toString('hex');
-  adminSessions.set(token, Date.now() + SESSION_TTL_MS);
-  return token;
-}
-
-function extractBearerToken(req: Request): string {
-  const header = req.headers.authorization;
-  if (typeof header !== 'string' || !header.startsWith('Bearer ')) return '';
-  return header.slice(7).trim();
+function createSessionToken(): string | null {
+  return createStatelessToken();
 }
 
 function isAdminAuthenticated(req: Request): boolean {
-  const token = extractBearerToken(req);
-  if (!token) return false;
-  const exp = adminSessions.get(token);
-  if (!exp || Date.now() > exp) {
-    adminSessions.delete(token);
-    return false;
-  }
-  return true;
+  const header = req.headers.authorization;
+  if (typeof header !== 'string' || !header.startsWith('Bearer ')) return false;
+  return verifySessionToken(header.slice(7).trim());
 }
 
 function getAllowedOrigins(req: Request): Set<string> {
@@ -151,6 +145,7 @@ const loginLimiter = createRateLimiter({
   message: 'Too many sign-in attempts. Please wait 15 minutes and try again.',
 });
 const adminLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 60 });
+const analyticsLimiter = createRateLimiter({ windowMs: 60_000, max: 45 });
 
 function formatWaNumber(raw: string | undefined): string {
   if (!raw) return '';
@@ -261,7 +256,9 @@ async function createApp() {
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' data: https:",
         "media-src 'self' data: https:",
-        "connect-src 'self' https://graph.facebook.com",
+        IS_PROD
+          ? "connect-src 'self' https://graph.facebook.com"
+          : "connect-src 'self' ws: wss: https://graph.facebook.com",
         "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.run.app",
       ].join('; ')
     );
@@ -275,7 +272,7 @@ async function createApp() {
         res.setHeader('Vary', 'Origin');
         res.setHeader(
           'Access-Control-Allow-Methods',
-          'GET, POST, DELETE, OPTIONS'
+          'GET, POST, PATCH, PUT, DELETE, OPTIONS'
         );
         res.setHeader(
           'Access-Control-Allow-Headers',
@@ -345,6 +342,7 @@ async function createApp() {
 
   // JSON parsing with strict body size caps for remaining API routes
   app.use('/api/orders', express.json({ limit: '24kb' }));
+  app.use('/api/admin/products', express.json({ limit: '3mb' }));
   app.use('/api/admin', express.json({ limit: '16kb' }));
   app.use('/api', express.json({ limit: '8kb' }));
 
@@ -353,13 +351,9 @@ async function createApp() {
     res.json({ status: 'ok' });
   });
 
-  // Public custom catalog designs added via Stock Studio
-  app.get('/api/catalog', (_req: Request, res: Response) => {
-    const store = readStore();
-    res.json({
-      customProducts: store.customProducts,
-      promoActive: isPromoActiveNow(),
-    });
+  // Public custom catalog designs added via Stock Studio (shared handler with Vercel)
+  app.get('/api/catalog', (req: Request, res: Response) => {
+    void catalogHandler(req as unknown as ApiRequest, res as unknown as ApiResponse);
   });
 
   // Signed math CAPTCHA endpoint
@@ -368,333 +362,122 @@ async function createApp() {
     res.json(issueCaptchaChallenge());
   });
 
-  // Secure order submission endpoint (recalculates prices server-side + sends via WhatsApp Cloud API)
-  app.post('/api/orders', orderLimiter, async (req: Request, res: Response) => {
-    try {
-      const payload = req.body as Record<string, unknown>;
-      if (!payload || typeof payload !== 'object') {
-        res.status(400).json({ error: 'Invalid order request.' });
-        return;
-      }
-
-      // Honeypot bot check (hidden field must stay empty)
-      if (
-        typeof payload.companyWebsite === 'string' &&
-        payload.companyWebsite.trim().length > 0
-      ) {
-        res.status(400).json({ error: 'Unable to process order.' });
-        return;
-      }
-
-      // Privacy consent required
-      if (payload.consentAccepted !== true) {
-        res.status(400).json({
-          error: 'Please accept the privacy notice before placing your order.',
-        });
-        return;
-      }
-
-      const customerName = sanitizeText(payload.customerName, 80);
-      const customerPhone = sanitizePhone(payload.customerPhone);
-      const fulfillment =
-        payload.fulfillment === 'pickup' ? 'pickup' : payload.fulfillment === 'delivery' ? 'delivery' : null;
-      const location = sanitizeText(payload.location, 180);
-      const paymentRefNote = sanitizeText(payload.paymentRefNote, 120);
-
-      if (customerName.length < 2) {
-        res.status(400).json({ error: 'Please enter your full name.' });
-        return;
-      }
-      if (!customerPhone) {
-        res.status(400).json({ error: 'Please enter a valid phone number.' });
-        return;
-      }
-      if (!fulfillment) {
-        res.status(400).json({ error: 'Please choose delivery or pick up.' });
-        return;
-      }
-      if (fulfillment === 'delivery' && location.length < 3) {
-        res.status(400).json({ error: 'Please provide your delivery location.' });
-        return;
-      }
-
-      const rawItems = Array.isArray(payload.items) ? payload.items : [];
-      if (rawItems.length === 0 || rawItems.length > 40) {
-        res.status(400).json({ error: 'Your cart must contain between 1 and 40 line items.' });
-        return;
-      }
-
-      const store = readStore();
-      const promoActive = isPromoActiveNow();
-      const customMap = new Map(store.customProducts.map((p) => [p.id, p]));
-
-      const verifiedItems: Array<{
-        productId: string;
-        name: string;
-        color: string;
-        size: string;
-        quantity: number;
-        unitPrice: number;
-        lineTotal: number;
-      }> = [];
-
-      let grandTotal = 0;
-      let totalQuantity = 0;
-
-      for (const entry of rawItems) {
-        if (!entry || typeof entry !== 'object') {
-          res.status(400).json({ error: 'Invalid cart item.' });
-          return;
-        }
-        const item = entry as Record<string, unknown>;
-        const productId = sanitizeText(item.productId, 80);
-        const color = sanitizeText(item.color, 40) || 'Black';
-        const size = sanitizeText(item.size, 8);
-        const qty = Number(item.quantity);
-
-        if (!VALID_SIZES.has(size)) {
-          res.status(400).json({ error: 'Invalid shirt size selected.' });
-          return;
-        }
-        if (!Number.isInteger(qty) || qty < 1 || qty > 500) {
-          res.status(400).json({ error: 'Item quantity must be between 1 and 500.' });
-          return;
-        }
-
-        // Lookup authoritative price on server — ignore any client price!
-        const base = BASE_CATALOG_MAP[productId];
-        const custom = customMap.get(productId);
-        const authoritative = base || custom;
-        if (!authoritative) {
-          res.status(400).json({ error: 'One or more selected shirts are unavailable.' });
-          return;
-        }
-
-        const unitPrice = promoActive
-          ? authoritative.promoPrice
-          : authoritative.regularPrice;
-        const lineTotal = unitPrice * qty;
-        grandTotal += lineTotal;
-        totalQuantity += qty;
-
-        verifiedItems.push({
-          productId,
-          name: authoritative.name,
-          color,
-          size,
-          quantity: qty,
-          unitPrice,
-          lineTotal,
-        });
-      }
-
-      const orderRef = `YM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-      const itemsSummary = verifiedItems
-        .map(
-          (it) =>
-            `${it.quantity}x ${it.name} (${it.color}, ${it.size}) = ${SERVER_PROMO_CONFIG.currencySymbol}${it.lineTotal}`
-        )
-        .join('; ');
-      const totalFormatted = `${SERVER_PROMO_CONFIG.currencySymbol}${grandTotal}`;
-
-      const deliveryStatus = await sendViaWhatsAppCloudApi({
-        orderRef,
-        customerName,
-        customerPhone,
-        fulfillment,
-        location: fulfillment === 'delivery' ? location : 'Pick Up',
-        itemsSummary,
-        totalFormatted,
-        paymentRefNote: paymentRefNote || customerName,
-      });
-
-      res.status(200).json({
-        orderRef,
-        deliveryStatus,
-        total: grandTotal,
-        totalQuantity,
-        currencySymbol: SERVER_PROMO_CONFIG.currencySymbol,
-        items: verifiedItems,
-        message:
-          deliveryStatus === 'sent'
-            ? 'Your order has been sent to our WhatsApp line.'
-            : 'Order verified! Tap the WhatsApp button below to send it directly to YAHWEH MERCH.',
-      });
-    } catch {
-      res.status(500).json({
-        error: 'Unable to submit order right now. Please use the WhatsApp button.',
-      });
-    }
+  // Secure order submission endpoint (shared handler with Vercel)
+  app.post('/api/orders', orderLimiter, (req: Request, res: Response) => {
+    void ordersHandler(req as unknown as ApiRequest, res as unknown as ApiResponse);
   });
 
-  // Admin status (never exposes hashes/secrets)
-  app.get('/api/admin/status', (req: Request, res: Response) => {
-    const envPasscodeSet = Boolean(process.env.ADMIN_PASSCODE?.trim());
-    const store = readStore();
-    res.json({
-      envConfigured: envPasscodeSet,
-      claimed: envPasscodeSet || Boolean(store.adminPasswordHash),
-      authenticated: isAdminAuthenticated(req),
+  // Public lightweight browse/tap analytics endpoint (shared handler with Vercel)
+  app.post('/api/analytics/event', analyticsLimiter, (req: Request, res: Response) => {
+    Promise.resolve(
+      analyticsEventHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
+    ).catch((err) => {
+      console.error(
+        '[server] /api/analytics/event error:',
+        err instanceof Error ? err.message : err
+      );
+      if (!res.headersSent && !res.writableEnded) {
+        res.status(200).json({ ok: false });
+      }
     });
   });
 
-  // One-time first-run admin setup when ADMIN_PASSCODE env var is unset and unclaimed
-  app.post('/api/admin/setup', loginLimiter, (req: Request, res: Response) => {
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-    if (envPasscode) {
-      res.status(403).json({ error: 'Admin passcode is managed via server secrets.' });
-      return;
-    }
-    const store = readStore();
-    if (store.adminPasswordHash) {
-      res.status(403).json({ error: 'Admin password has already been configured.' });
-      return;
-    }
-    const password =
-      typeof req.body?.password === 'string' ? req.body.password : '';
-    if (password.length < 8 || password.length > 128) {
-      res.status(400).json({
-        error: 'Choose a password between 8 and 128 characters.',
-      });
-      return;
-    }
-    store.adminPasswordHash = hashPassword(password);
-    writeStore(store);
-    const token = createSessionToken();
-    res.status(201).json({ token });
+  // Admin status (matches Vercel /api/admin/status contract — never exposes secrets)
+  app.get('/api/admin/status', (req: Request, res: Response) => {
+    const envConfigured = Boolean(getAdminPassword());
+    res.json({
+      envConfigured,
+      claimed: envConfigured,
+      authenticated: envConfigured && isAdminAuthenticated(req),
+    });
   });
 
-  // Admin sign-in (env override takes precedence over claimed scrypt hash)
+  // Admin sign-in (matches Vercel /api/admin/login contract strictly using process.env.ADMIN_PASSWORD)
   app.post('/api/admin/login', loginLimiter, (req: Request, res: Response) => {
-    const password =
-      typeof req.body?.password === 'string' ? req.body.password : '';
-    if (!password || password.length > 128) {
-      res.status(401).json({ error: 'Invalid credentials.' });
-      return;
-    }
-
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-    if (envPasscode) {
-      if (!safeEqual(password, envPasscode)) {
-        res.status(401).json({ error: 'Invalid credentials.' });
+    try {
+      const adminPassword = getAdminPassword();
+      if (!adminPassword) {
+        res.status(500).json({ error: 'ADMIN_PASSWORD is not set on server' });
         return;
       }
-      res.json({ token: createSessionToken() });
-      return;
-    }
 
-    const store = readStore();
-    if (!store.adminPasswordHash || !verifyPassword(password, store.adminPasswordHash)) {
-      res.status(401).json({ error: 'Invalid credentials.' });
-      return;
+      const password =
+        typeof req.body?.password === 'string' ? req.body.password : '';
+      if (!password || password.length > 128 || !safeEqual(password, adminPassword)) {
+        res.status(401).json({ error: 'Incorrect password' });
+        return;
+      }
+
+      const token = createSessionToken();
+      if (!token) {
+        res.status(500).json({ error: 'Unable to create session token.' });
+        return;
+      }
+      res.status(200).json({ success: true, token });
+    } catch {
+      res.status(500).json({ error: 'Server error during sign-in.' });
     }
-    res.json({ token: createSessionToken() });
   });
 
-  app.post('/api/admin/logout', (req: Request, res: Response) => {
-    const token = extractBearerToken(req);
-    if (token) adminSessions.delete(token);
-    res.json({ ok: true });
+  app.post('/api/admin/logout', (_req: Request, res: Response) => {
+    res.json({ success: true });
   });
 
-  // Protected: add a new design to stock
-  app.post('/api/admin/products', adminLimiter, (req: Request, res: Response) => {
-    if (!isAdminAuthenticated(req)) {
-      res.status(401).json({ error: 'Authentication required.' });
-      return;
-    }
+  // Protected: live visitor & order report dashboard (shared handler with Vercel)
+  app.all('/api/admin/analytics', adminLimiter, (req: Request, res: Response) => {
+    Promise.resolve(
+      adminAnalyticsHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
+    ).catch((err) => {
+      console.error(
+        '[server] /api/admin/analytics error:',
+        err instanceof Error ? err.message : err
+      );
+      if (!res.headersSent && !res.writableEnded) {
+        res.status(500).json({ error: 'Unable to load live report right now.' });
+      }
+    });
+  });
 
-    const body = req.body as Record<string, unknown>;
-    const name = sanitizeText(body?.name, 70);
-    const scripture = sanitizeText(body?.scripture, 40);
-    const categoryRaw = sanitizeText(body?.category, 20);
-    const category = VALID_CATEGORIES.has(categoryRaw)
-      ? (categoryRaw as ServerProductRecord['category'])
-      : 'Typography';
-    const description = sanitizeText(body?.description, 260);
-    const regularPrice = Number(body?.regularPrice);
-    const promoPrice = Number(body?.promoPrice);
-    const imageUrl = sanitizeImageUrl(body?.imageUrl);
+  // Protected: list/create grouped designs & add color variants (shared handler with Vercel)
+  app.all('/api/admin/products', adminLimiter, (req: Request, res: Response) => {
+    Promise.resolve(
+      adminProductsHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
+    ).catch((err) => {
+      console.error('[server] /api/admin/products error:', err instanceof Error ? err.message : err);
+      if (!res.headersSent && !res.writableEnded) {
+        res.status(500).json({ error: 'Unable to save design right now.' });
+      }
+    });
+  });
 
-    if (name.length < 2) {
-      res.status(400).json({ error: 'Please enter a design name.' });
-      return;
-    }
-    if (!Number.isFinite(regularPrice) || regularPrice < 1 || regularPrice > 50000) {
-      res.status(400).json({ error: 'Please enter a valid regular price.' });
-      return;
-    }
-    if (!Number.isFinite(promoPrice) || promoPrice < 1 || promoPrice > 50000) {
-      res.status(400).json({ error: 'Please enter a valid promo price.' });
-      return;
-    }
-
-    const rawVariants = Array.isArray(body?.variants) ? body.variants : [];
-    const variants: ServerProductRecord['variants'] = [];
-
-    for (const v of rawVariants.slice(0, 8)) {
-      if (!v || typeof v !== 'object') continue;
-      const entry = v as Record<string, unknown>;
-      const color = sanitizeText(entry.color, 30);
-      if (!color) continue;
-      const swatchHex = sanitizeHexColor(entry.swatchHex);
-      const variantImg = sanitizeImageUrl(entry.image) || imageUrl;
-      variants.push({
-        color,
-        swatchHex,
-        image: variantImg,
-        frameBg: swatchHex.toUpperCase() === '#FFFFFF' ? '#141413' : '#FFFFFF',
-        sheetLayout: 'single',
-        hasBackMockup: false,
-      });
-    }
-
-    if (variants.length === 0) {
-      res.status(400).json({ error: 'Add at least one T-shirt color.' });
-      return;
-    }
-
-    const newProduct: ServerProductRecord = {
-      id: slugifyId(name),
-      name,
-      scripture: scripture || undefined,
-      regularPrice: Math.round(regularPrice),
-      promoPrice: Math.round(promoPrice),
-      category,
-      fit: 'Relaxed unisex fit',
-      description:
-        description || 'New YAHWEH MERCH release available in sizes M to 4XL.',
-      sizes: getDefaultSizes(),
-      variants,
-      featured: false,
-      defaultSide: 'front',
-      isCustom: true,
-      createdAt: new Date().toISOString(),
+  // Protected: edit/replace image/delete single color variant or design group (shared handler with Vercel)
+  app.all('/api/admin/products/:id', adminLimiter, (req: Request, res: Response) => {
+    const mergedQuery: Record<string, string | string[] | undefined> = {
+      id: req.params.id,
     };
-
-    const store = readStore();
-    store.customProducts.unshift(newProduct);
-    writeStore(store);
-
-    res.status(201).json({ product: newProduct });
-  });
-
-  // Protected: delete custom-added stock design
-  app.delete('/api/admin/products/:id', adminLimiter, (req: Request, res: Response) => {
-    if (!isAdminAuthenticated(req)) {
-      res.status(401).json({ error: 'Authentication required.' });
-      return;
+    if (typeof req.query.color === 'string') {
+      mergedQuery.color = req.query.color;
+    } else if (Array.isArray(req.query.color) && typeof req.query.color[0] === 'string') {
+      mergedQuery.color = req.query.color[0];
     }
-    const id = sanitizeText(req.params.id, 80);
-    const store = readStore();
-    const before = store.customProducts.length;
-    store.customProducts = store.customProducts.filter((p) => p.id !== id);
-    if (store.customProducts.length === before) {
-      res.status(404).json({ error: 'Design not found.' });
-      return;
-    }
-    writeStore(store);
-    res.json({ deleted: id });
+    const apiReq = Object.create(req) as ApiRequest;
+    Object.defineProperty(apiReq, 'query', {
+      value: mergedQuery,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
+    Promise.resolve(
+      adminProductByIdHandler(apiReq, res as unknown as ApiResponse)
+    ).catch((err) => {
+      console.error(
+        '[server] /api/admin/products/:id error:',
+        err instanceof Error ? err.message : err
+      );
+      if (!res.headersSent && !res.writableEnded) {
+        res.status(500).json({ error: 'Unable to update design right now.' });
+      }
+    });
   });
 
   // Generic error handler — never leak stack traces or internal secrets
@@ -725,9 +508,58 @@ async function createApp() {
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
   } else {
+    // HMR and WebSockets are disabled in this preview environment; serve a
+    // WebSocket-free /@vite/client shim so Vite's injected script never throws
+    // "WebSocket closed without opened." while CSS injection keeps working.
+    const viteClientShim = [
+      'const styleSheets = new Map();',
+      'export class ErrorOverlay extends HTMLElement {}',
+      'export function createHotContext() {',
+      '  return {',
+      '    data: {},',
+      '    accept() {},',
+      '    acceptExports() {},',
+      '    dispose() {},',
+      '    prune() {},',
+      '    decline() {},',
+      '    invalidate() {},',
+      '    on() {},',
+      '    off() {},',
+      '    send() {},',
+      '  };',
+      '}',
+      'export function injectQuery(url) {',
+      '  return url;',
+      '}',
+      'export function updateStyle(id, content) {',
+      '  let style = styleSheets.get(id);',
+      '  if (!style) {',
+      '    style = document.createElement("style");',
+      '    style.setAttribute("data-vite-dev-id", id);',
+      '    document.head.appendChild(style);',
+      '    styleSheets.set(id, style);',
+      '  }',
+      '  style.textContent = content;',
+      '}',
+      'export function removeStyle(id) {',
+      '  const style = styleSheets.get(id);',
+      '  if (style) {',
+      '    style.remove();',
+      '    styleSheets.delete(id);',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+
+    app.get('/@vite/client', (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(viteClientShim);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -14,7 +14,13 @@ import { SizeGuideModal } from './components/SizeGuideModal';
 import { CartDrawer, type CartItem } from './components/CartDrawer';
 import { StockStudioModal } from './components/StockStudioModal';
 import { LoadingScreen } from './components/LoadingScreen';
-import { PRODUCTS, type Product, type ShirtSize } from './data/catalog';
+import {
+  PRODUCTS,
+  normalizeClientProduct,
+  type Product,
+  type ShirtSize,
+} from './data/catalog';
+import { trackProductView, trackStoreVisit } from './utils/analytics';
 
 const THEME_KEY = 'yahweh_merch_theme';
 
@@ -54,21 +60,26 @@ export default function App() {
     }
   }, [theme]);
 
-  const fetchCustomCatalog = useCallback(async () => {
+  const fetchCustomCatalog = useCallback(async (): Promise<Product[]> => {
     try {
       const res = await fetch('/api/catalog', { cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) return [];
       const data = (await res.json()) as { customProducts?: Product[] };
       if (Array.isArray(data.customProducts)) {
-        setCustomProducts(data.customProducts);
+        const normalized = data.customProducts.map(normalizeClientProduct);
+        setCustomProducts(normalized);
+        return normalized;
       }
+      return [];
     } catch {
       // Keep base catalog available if offline
+      return [];
     }
   }, []);
 
   useEffect(() => {
     fetchCustomCatalog();
+    trackStoreVisit();
   }, [fetchCustomCatalog]);
 
   const allProducts = useMemo(
@@ -83,8 +94,10 @@ export default function App() {
   const handleSelectProduct = useCallback(
     (productId: string, variantIndex = 0) => {
       setSelection({ productId, variantIndex });
+      const matched = allProducts.find((item) => item.id === productId);
+      if (matched) trackProductView(matched);
     },
-    []
+    [allProducts]
   );
 
   const handleAddToCart = useCallback(

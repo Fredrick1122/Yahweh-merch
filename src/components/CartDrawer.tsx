@@ -12,10 +12,12 @@ import {
 import {
   BRAND_CONFIG,
   formatPrice,
-  getDisplayPrice,
+  getVariantDisplayPrice,
+  resolveVariantImage,
   type Product,
   type ShirtSize,
 } from '../data/catalog';
+import { trackWhatsAppTap } from '../utils/analytics';
 
 export interface CartItem {
   key: string;
@@ -60,12 +62,15 @@ function buildCartFallbackUrl(
     line === 'secondary'
       ? BRAND_CONFIG.whatsappSecondary
       : BRAND_CONFIG.whatsappPrimary;
-  const lines = items.map(
-    (it) =>
-      `• ${it.quantity}x ${it.product.name} (${it.color}, ${it.size}) — ${formatPrice(
-        getDisplayPrice(it.product) * it.quantity
-      )}`
-  );
+  const lines = items.map((it) => {
+    const matched = it.product.variants.find(
+      (v) => v.color.toLowerCase() === it.color.toLowerCase()
+    );
+    const unit = getVariantDisplayPrice(it.product, matched);
+    return `• ${it.product.name} - ${it.color} - ${it.size} x${it.quantity} - ${formatPrice(
+      unit * it.quantity
+    )}`;
+  });
   const text = [
     `Hi ${BRAND_CONFIG.name}, I would like to place an order${
       opts.orderRef ? ` (${opts.orderRef})` : ''
@@ -78,7 +83,7 @@ function buildCartFallbackUrl(
     `Phone: ${opts.customerPhone || 'Pending'}`,
     `Fulfillment: ${
       opts.fulfillment === 'delivery'
-        ? `Delivery — ${opts.location}`
+        ? `Delivery (${BRAND_CONFIG.deliveryDays}) — ${opts.location}`
         : 'Pick Up'
     }`,
     opts.paymentRefNote ? `Payment Note: ${opts.paymentRefNote}` : '',
@@ -130,10 +135,12 @@ export function CartDrawer({
 
   if (!open) return null;
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + getDisplayPrice(item.product) * item.quantity,
-    0
-  );
+  const subtotal = items.reduce((sum, item) => {
+    const matched = item.product.variants.find(
+      (v) => v.color.toLowerCase() === item.color.toLowerCase()
+    );
+    return sum + getVariantDisplayPrice(item.product, matched) * item.quantity;
+  }, 0);
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const copyMomoNumber = async () => {
@@ -287,6 +294,14 @@ export function CartDrawer({
                 <p className="mt-1 text-[12px] text-brand-secondary">
                   Reference your name: <strong className="text-brand-primary">{customerName}</strong>
                 </p>
+                {fulfillment === 'delivery' && (
+                  <p className="mt-2 hairline-t pt-2 text-[12px] text-brand-secondary">
+                    Delivery days:{' '}
+                    <strong className="font-medium text-brand-primary">
+                      {BRAND_CONFIG.deliveryDays}
+                    </strong>
+                  </p>
+                )}
               </div>
 
               {/* Fallback wa.me buttons always shown on fallback and as convenience */}
@@ -307,6 +322,7 @@ export function CartDrawer({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackWhatsAppTap(items[0]?.product)}
                   className="inline-flex h-12 w-full items-center justify-center gap-2 bg-brand-btn px-5 text-[13px] font-medium tracking-[0.05em] text-brand-btn-text transition-opacity hover:opacity-85"
                 >
                   <span>
@@ -333,6 +349,7 @@ export function CartDrawer({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackWhatsAppTap(items[0]?.product)}
                   className="inline-flex h-10 w-full items-center justify-center gap-1.5 hairline-all bg-brand-surface px-4 text-[12px] font-medium text-brand-primary"
                 >
                   <span>WhatsApp Line 2 ({BRAND_CONFIG.phoneDisplaySecondary})</span>
@@ -357,12 +374,27 @@ export function CartDrawer({
               {/* Line items */}
               <ul className="flex flex-col gap-4 hairline-b pb-5">
                 {items.map((item) => {
-                  const unit = getDisplayPrice(item.product);
+                  const matched = item.product.variants.find(
+                    (v) => v.color.toLowerCase() === item.color.toLowerCase()
+                  );
+                  const unit = getVariantDisplayPrice(item.product, matched);
+                  const thumb = resolveVariantImage(item.product, item.color);
                   return (
                     <li
                       key={item.key}
-                      className="flex items-start justify-between gap-4 hairline-all bg-brand-surface p-3.5"
+                      className="flex items-start justify-between gap-3 hairline-all bg-brand-surface p-3.5"
                     >
+                      {thumb && (
+                        <div className="h-14 w-12 shrink-0 overflow-hidden hairline-all bg-brand-bg">
+                          <img
+                            src={thumb}
+                            alt={`${item.product.name} in ${item.color}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover object-center"
+                          />
+                        </div>
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-display text-[17px] font-normal text-brand-primary">
                           {item.product.name}
@@ -575,6 +607,12 @@ export function CartDrawer({
                       placeholder="City, area, and landmark"
                       className="h-11 w-full hairline-all bg-brand-surface px-3.5 text-[14px] text-brand-primary placeholder:text-brand-secondary/60"
                     />
+                    <p className="mt-1.5 text-[11.5px] text-brand-secondary">
+                      Delivery days:{' '}
+                      <span className="font-medium text-brand-primary">
+                        {BRAND_CONFIG.deliveryDays}
+                      </span>
+                    </p>
                   </div>
                 )}
 

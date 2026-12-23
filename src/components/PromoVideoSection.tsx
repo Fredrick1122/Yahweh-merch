@@ -129,8 +129,10 @@ export function PromoVideoSection() {
               </li>
             ))}
 
-            <li className="pt-2 text-[12px] text-brand-secondary">
+            <li className="pt-2 text-[12px] leading-relaxed text-brand-secondary">
               MoMo: <strong className="font-medium text-brand-primary tabular-nums">{BRAND_CONFIG.payment.accountNumber}</strong> ({BRAND_CONFIG.payment.accountName})
+              <br />
+              Delivery days: <strong className="font-medium text-brand-primary">{BRAND_CONFIG.deliveryDays}</strong>
             </li>
           </ol>
         </div>

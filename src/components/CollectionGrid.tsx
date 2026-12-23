@@ -4,12 +4,17 @@ import {
   BRAND_CONFIG,
   buildWhatsAppOrderUrl,
   formatPrice,
-  getDisplayPrice,
+  getFirstInStockSize,
+  getFirstInStockVariantIndex,
+  getVariantDisplayPrice,
+  getVariantRegularPrice,
+  isVariantInStock,
   type Product,
   type ShirtSize,
 } from '../data/catalog';
 import { useInView } from '../hooks/useMotion';
 import { ShirtMockupView } from './ShirtMockupView';
+import { trackWhatsAppTap } from '../utils/analytics';
 
 interface CollectionGridProps {
   products: Product[];
@@ -18,7 +23,7 @@ interface CollectionGridProps {
   onOpenSizeGuide: () => void;
 }
 
-const COLOR_FILTERS = ['All', 'Black', 'White', 'Brown', 'Red', 'Green', 'Burgundy'] as const;
+const COLOR_FILTERS = ['All', 'Black', 'White', 'Cream', 'Brown', 'Red', 'Green', 'Burgundy'] as const;
 
 function matchesColorFilter(product: Product, filter: string): boolean {
   if (filter === 'All') return true;
@@ -40,10 +45,11 @@ function CollectionCard({
 }) {
   const cardRef = useRef<HTMLElement>(null);
   const visible = useInView(cardRef, { threshold: 0.06 });
-  const [variantIdx, setVariantIdx] = useState(0);
+  const [variantIdx, setVariantIdx] = useState(() => getFirstInStockVariantIndex(product));
   const [flipped, setFlipped] = useState(false);
 
-  const variant = product.variants[variantIdx] ?? product.variants[0];
+  const safeIdx = Math.min(variantIdx, Math.max(0, product.variants.length - 1));
+  const variant = product.variants[safeIdx] ?? product.variants[0];
   const defaultSide = product.defaultSide;
   const activeSide: 'front' | 'back' = flipped
     ? defaultSide === 'back'
@@ -51,8 +57,10 @@ function CollectionCard({
       : 'back'
     : defaultSide;
 
-  const displayPrice = getDisplayPrice(product);
-  const defaultSize = product.sizes.includes('L') ? 'L' : product.sizes[0];
+  const displayPrice = getVariantDisplayPrice(product, variant);
+  const regularPrice = getVariantRegularPrice(product, variant);
+  const variantAvailable = isVariantInStock(product, variant);
+  const defaultSize = getFirstInStockSize(product, variant, 'L');
 
   return (
     <article
@@ -71,7 +79,7 @@ function CollectionCard({
       >
         <button
           type="button"
-          onClick={() => onSelect(product.id, variantIdx)}
+          onClick={() => onSelect(product.id, safeIdx)}
           aria-label={`Open larger view of ${product.name} in ${variant.color}`}
           className="block w-full text-left focus-visible:outline-2"
         >
@@ -83,6 +91,12 @@ function CollectionCard({
             sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 31vw"
           />
         </button>
+
+        {!variantAvailable && (
+          <span className="pointer-events-none absolute left-3 top-3 z-10 bg-black/85 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.1em] text-white">
+            Out of Stock
+          </span>
+        )}
 
         {variant.hasBackMockup && (
           <button
@@ -112,7 +126,7 @@ function CollectionCard({
         <div className="flex items-baseline justify-between gap-3">
           <button
             type="button"
-            onClick={() => onSelect(product.id, variantIdx)}
+            onClick={() => onSelect(product.id, safeIdx)}
             className="text-left font-display text-[20px] font-normal leading-snug text-brand-primary transition-opacity duration-200 hover:opacity-70"
           >
             {product.name}
@@ -124,7 +138,7 @@ function CollectionCard({
             </span>
             {BRAND_CONFIG.promo.active && (
               <span className="text-[12px] text-brand-secondary line-through">
-                {formatPrice(product.regularPrice)}
+                {formatPrice(regularPrice)}
               </span>
             )}
           </div>
@@ -133,14 +147,16 @@ function CollectionCard({
         <p className="text-[12px] text-brand-secondary">
           {product.scripture ? `${product.scripture} · ` : ''}
           {variant.color}
+          {!variantAvailable ? ' · Out of Stock' : ''}
           {variant.hasBackMockup ? ` · ${activeSide === 'back' ? 'Back' : 'Front'}` : ''}
           {product.isCustom ? ' · New Stock' : ''}
         </p>
 
         {product.variants.length > 1 && (
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
             {product.variants.map((v, vIdx) => {
-              const isSelected = vIdx === variantIdx;
+              const isSelected = vIdx === safeIdx;
+              const inStock = isVariantInStock(product, v);
               return (
                 <button
                   key={v.color}
@@ -149,18 +165,25 @@ function CollectionCard({
                     setVariantIdx(vIdx);
                     setFlipped(false);
                   }}
-                  aria-label={`View ${product.name} in ${v.color}`}
+                  title={inStock ? v.color : `${v.color} (Out of Stock)`}
+                  aria-label={`View ${product.name} in ${v.color}${inStock ? '' : ' (Out of Stock)'}`}
                   aria-pressed={isSelected}
-                  className={`h-6 w-6 rounded-full border p-0.5 transition-transform duration-200 hover:scale-110 ${
+                  className={`relative h-6 w-6 rounded-full border p-0.5 transition-transform duration-200 hover:scale-110 ${
                     isSelected
                       ? 'border-brand-primary ring-1 ring-brand-primary'
                       : 'border-brand-primary/20'
-                  }`}
+                  } ${!inStock ? 'opacity-45' : ''}`}
                 >
                   <span
                     className="block h-full w-full rounded-full border border-black/15"
                     style={{ backgroundColor: v.swatchHex }}
                   />
+                  {!inStock && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-full -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-red-600"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -170,17 +193,25 @@ function CollectionCard({
         <div className="mt-auto flex items-center justify-between gap-3 hairline-t pt-3">
           <button
             type="button"
+            disabled={!variantAvailable}
             onClick={() => onAddToCart(product, variant.color, defaultSize, 1)}
-            className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-medium text-brand-primary transition-opacity duration-200 hover:opacity-70"
+            className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-medium text-brand-primary transition-opacity duration-200 hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <Plus className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-            <span>Add to Bag</span>
+            {variantAvailable ? (
+              <>
+                <Plus className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+                <span>Add to Bag</span>
+              </>
+            ) : (
+              <span>Out of Stock</span>
+            )}
           </button>
 
           <a
             href={buildWhatsAppOrderUrl(product, defaultSize, variant.color)}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => trackWhatsAppTap(product)}
             className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-medium text-brand-secondary transition-colors duration-200 hover:text-brand-primary"
           >
             <span>WhatsApp</span>

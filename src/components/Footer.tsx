@@ -31,6 +31,12 @@ export function Footer({ onOpenStockStudio }: FooterProps) {
               </span>{' '}
               until {BRAND_CONFIG.promo.endLabel}
             </p>
+            <p className="mt-1.5 text-[12px] text-brand-secondary">
+              Delivery days:{' '}
+              <span className="font-medium text-brand-primary">
+                {BRAND_CONFIG.deliveryDays}
+              </span>
+            </p>
           </div>
 
           <div className="md:col-span-2">

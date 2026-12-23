@@ -96,7 +96,10 @@ export function ShirtMockupView({
     ? variant.heroSrcSet ?? variant.srcSet
     : variant.srcSet;
 
-  if (failed || !variant.image) {
+  const missingImage =
+    failed || !variant.image || variant.image.toLowerCase().startsWith('blob:');
+
+  if (missingImage) {
     return (
       <div
         ref={containerRef}
@@ -126,10 +129,9 @@ export function ShirtMockupView({
     return (
       <div
         ref={containerRef}
-        className={`relative aspect-[1.12/1] w-full overflow-hidden ${
+        className={`relative aspect-[1.12/1] w-full overflow-hidden bg-brand-surface ${
           !loaded ? 'image-skeleton' : ''
         } ${className}`}
-        style={loaded ? { backgroundColor: variant.frameBg } : undefined}
       >
         {shouldLoad && (
           <img
@@ -145,7 +147,7 @@ export function ShirtMockupView({
             referrerPolicy="no-referrer"
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
-            className={`h-full w-full object-contain p-3 transition-opacity duration-300 ${
+            className={`relative z-[1] h-full w-full object-cover object-center transition-opacity duration-300 ${
               loaded ? 'opacity-100' : 'opacity-0'
             }`}
           />

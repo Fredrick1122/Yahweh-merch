@@ -1,4 +1,6 @@
-export type ShirtSize = 'M' | 'L' | 'XL' | '2XL' | '3XL' | '4XL';
+export type ShirtSize = 'S' | 'M' | 'L' | 'XL' | '2XL' | '3XL' | '4XL';
+
+export const ALL_SHIRT_SIZES: ShirtSize[] = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 
 export type SheetLayout = 'stacked-179' | 'stacked-200' | 'stacked-178' | 'single';
 
@@ -7,8 +9,15 @@ export interface ColorVariant {
   color: string;
   /** Hex swatch shown in the color picker */
   swatchHex: string;
-  /** Optimized default mockup image path (WebP, max 900px wide) */
+  /** Canonical mockup image (WebP data URL, /assets/ path, or HTTPS URL) */
   image: string;
+  /** Optional per-color price overrides (falls back to parent design price) */
+  regularPrice?: number;
+  promoPrice?: number;
+  /** Optional per-size stock counts for this specific color */
+  stock?: Partial<Record<ShirtSize, number>>;
+  /** Explicit admin toggle to mark this color variant out of stock */
+  outOfStock?: boolean;
   /** Responsive srcSet for phones (480w), tablets (736w/800w), and desktop (900w) */
   srcSet?: string;
   /** Optional higher-resolution srcSet used only for the Hero showcase (up to 1200w) */
@@ -75,6 +84,7 @@ export const BRAND_CONFIG = {
   phoneDisplaySecondary: '+233 597 365 182',
   email: 'dogbatseyfredrick@gmail.com',
   location: 'Ghana · Nationwide Delivery',
+  deliveryDays: 'Tuesdays, Fridays & Saturdays',
   currencySymbol: 'GH₵',
   /** Christmas Promo configuration */
   promo: {
@@ -375,7 +385,7 @@ export const PRODUCTS: Product[] = [
     category: 'Typography',
     fit: 'Relaxed unisex fit',
     description:
-      'Playful bold stacked lettering on the back celebrating 1 John 4:19. Choose between Black (orange/yellow print) or White (blue print).',
+      'Playful bold stacked lettering on the back celebrating 1 John 4:19. Choose between Black (orange/yellow print), White (blue print), or Green (yellow/forest print).',
     sizes: AVAILABLE_SIZES,
     featured: false,
     defaultSide: 'back',
@@ -402,6 +412,16 @@ export const PRODUCTS: Product[] = [
         height: 1308,
         frameBg: '#1D1B18',
         sheetLayout: 'stacked-178',
+        hasBackMockup: true,
+      },
+      {
+        color: 'Green',
+        swatchHex: '#5D8A41',
+        image: '/assets/aistudio/IMG_1188_4893a7f6.png',
+        width: 1536,
+        height: 2752,
+        frameBg: '#FFFFFF',
+        sheetLayout: 'stacked-179',
         hasBackMockup: true,
       },
     ],
@@ -921,6 +941,107 @@ export function getDisplayPrice(product: Product): number {
   return BRAND_CONFIG.promo.active ? product.promoPrice : product.regularPrice;
 }
 
+export function getVariantRegularPrice(product: Product, variant?: ColorVariant): number {
+  if (variant && typeof variant.regularPrice === 'number' && variant.regularPrice > 0) {
+    return variant.regularPrice;
+  }
+  return product.regularPrice;
+}
+
+export function getVariantDisplayPrice(product: Product, variant?: ColorVariant): number {
+  if (BRAND_CONFIG.promo.active) {
+    if (variant && typeof variant.promoPrice === 'number' && variant.promoPrice > 0) {
+      return variant.promoPrice;
+    }
+    return product.promoPrice;
+  }
+  return getVariantRegularPrice(product, variant);
+}
+
+export function getVariantSizeStock(
+  variant: ColorVariant | undefined,
+  size: ShirtSize
+): number | null {
+  if (!variant?.stock) return null;
+  const val = variant.stock[size];
+  return typeof val === 'number' && Number.isFinite(val) ? val : null;
+}
+
+export function isVariantSizeInStock(
+  variant: ColorVariant | undefined,
+  size: ShirtSize
+): boolean {
+  if (variant?.outOfStock === true) return false;
+  const count = getVariantSizeStock(variant, size);
+  if (count === null) return true; // Untracked stock = available
+  return count > 0;
+}
+
+export function getVariantTotalStock(variant: ColorVariant | undefined): number | null {
+  if (!variant?.stock) return null;
+  const entries = Object.values(variant.stock).filter(
+    (v): v is number => typeof v === 'number' && Number.isFinite(v)
+  );
+  if (entries.length === 0) return null;
+  return entries.reduce((sum, n) => sum + Math.max(0, n), 0);
+}
+
+export function isVariantInStock(
+  product: Product,
+  variant: ColorVariant | undefined
+): boolean {
+  if (variant?.outOfStock === true) return false;
+  if (!variant?.stock) return true;
+  const sizes = product.sizes.length > 0 ? product.sizes : ALL_SHIRT_SIZES;
+  return sizes.some((s) => isVariantSizeInStock(variant, s));
+}
+
+export function getFirstInStockVariantIndex(product: Product): number {
+  const idx = product.variants.findIndex((v) => isVariantInStock(product, v));
+  return idx >= 0 ? idx : 0;
+}
+
+export function getFirstInStockSize(
+  product: Product,
+  variant: ColorVariant | undefined,
+  preferred?: ShirtSize
+): ShirtSize {
+  if (preferred && product.sizes.includes(preferred) && isVariantSizeInStock(variant, preferred)) {
+    return preferred;
+  }
+  if (product.sizes.includes('L') && isVariantSizeInStock(variant, 'L')) {
+    return 'L';
+  }
+  const available = product.sizes.find((s) => isVariantSizeInStock(variant, s));
+  return available ?? product.sizes[0] ?? 'L';
+}
+
+export function resolveVariantImage(
+  product: Product,
+  color: string
+): string {
+  const match = product.variants.find(
+    (v) => v.color.toLowerCase() === color.toLowerCase()
+  );
+  const raw = match?.image || product.variants[0]?.image || '';
+  if (raw.toLowerCase().startsWith('blob:')) return '';
+  return raw;
+}
+
+export function normalizeClientProduct(raw: Product): Product {
+  const variants = (raw.variants || []).map((v) => {
+    const legacy = v as unknown as Record<string, unknown>;
+    const candidate = [v.image, legacy.imageUrl, legacy.mockupUrl, legacy.photo].find(
+      (x): x is string => typeof x === 'string' && x.trim().length > 0 && !x.trim().toLowerCase().startsWith('blob:')
+    );
+    return {
+      ...v,
+      image: candidate ? candidate.trim() : '',
+    };
+  });
+  return { ...raw, variants };
+}
+
 export function formatPrice(amount: number): string {
   return `${BRAND_CONFIG.currencySymbol}${amount}`;
 }
@@ -929,17 +1050,24 @@ export function buildWhatsAppOrderUrl(
   product: Product,
   size: ShirtSize,
   color: string,
-  line: 'primary' | 'secondary' = 'primary'
+  line: 'primary' | 'secondary' = 'primary',
+  quantity = 1
 ): string {
   const number =
     line === 'secondary'
       ? BRAND_CONFIG.whatsappSecondary
       : BRAND_CONFIG.whatsappPrimary;
-  const price = getDisplayPrice(product);
+  const variant = product.variants.find(
+    (v) => v.color.toLowerCase() === color.toLowerCase()
+  );
+  const unitPrice = getVariantDisplayPrice(product, variant);
+  const regPrice = getVariantRegularPrice(product, variant);
+  const total = unitPrice * quantity;
   const promoNote = BRAND_CONFIG.promo.active
-    ? ` (${BRAND_CONFIG.promo.label} — was ${formatPrice(product.regularPrice)})`
+    ? ` (${BRAND_CONFIG.promo.label} — was ${formatPrice(regPrice)})`
     : '';
-  const message = `Hi ${BRAND_CONFIG.name}, I would like to order:\n\n• Design: ${product.name}\n• Color: ${color}\n• Size: ${size}\n• Price: ${formatPrice(price)}${promoNote}\n\nPlease confirm availability and delivery details.`;
+  const summaryLine = `${product.name} - ${color} - ${size} x${quantity} - ${formatPrice(total)}`;
+  const message = `Hi ${BRAND_CONFIG.name}, I would like to order:\n\n${summaryLine}${promoNote}\n\nPlease confirm availability and delivery details.`;
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }
 

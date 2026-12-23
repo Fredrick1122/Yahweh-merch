@@ -62,13 +62,59 @@ export function sanitizePhone(value: unknown): string {
   return cleaned.startsWith('+') ? cleaned : `+${digits}`;
 }
 
+const MAX_DATA_URL_BYTES = 450 * 1024;
+const DATA_URL_RE = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/;
+
+function hasValidImageMagicBytes(buf: Buffer, mime: string): boolean {
+  if (buf.length < 12) return false;
+  if (mime === 'png') {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mime === 'jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
 /**
- * Validate image URLs so javascript:, data:, or loopback SSRF paths are rejected.
+ * Validate image URLs and uploaded raster images.
+ * Rejects javascript:, SVG/HTML data URLs, spoofed MIME types, and loopback SSRF paths.
  */
 export function sanitizeImageUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed) return '';
+
+  if (trimmed.startsWith('data:')) {
+    const match = DATA_URL_RE.exec(trimmed);
+    if (!match) return '';
+    const [, mime, b64] = match;
+    if (b64.length > Math.ceil((MAX_DATA_URL_BYTES * 4) / 3) + 16) return '';
+    try {
+      const buf = Buffer.from(b64, 'base64');
+      if (buf.length === 0 || buf.length > MAX_DATA_URL_BYTES) return '';
+      if (!hasValidImageMagicBytes(buf, mime)) return '';
+      return `data:image/${mime};base64,${b64}`;
+    } catch {
+      return '';
+    }
+  }
+
   if (
     trimmed.startsWith('/assets/') ||
     trimmed.startsWith('/src/assets/')

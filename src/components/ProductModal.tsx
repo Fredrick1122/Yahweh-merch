@@ -15,11 +15,18 @@ import {
   CUSTOM_TEE_COLORS,
   buildWhatsAppOrderUrl,
   formatPrice,
-  getDisplayPrice,
+  getFirstInStockSize,
+  getFirstInStockVariantIndex,
+  getVariantDisplayPrice,
+  getVariantRegularPrice,
+  getVariantSizeStock,
+  isVariantInStock,
+  isVariantSizeInStock,
   type Product,
   type ShirtSize,
 } from '../data/catalog';
 import { ShirtMockupView } from './ShirtMockupView';
+import { trackWhatsAppTap } from '../utils/analytics';
 
 interface ProductModalProps {
   products: Product[];
@@ -48,12 +55,15 @@ export function ProductModal({
 
   useEffect(() => {
     if (!product) return;
-    const safeIdx = Math.min(initialVariantIndex, product.variants.length - 1);
-    const activeVariant = product.variants[Math.max(0, safeIdx)];
-    setVariantIdx(Math.max(0, safeIdx));
+    const preferredIdx =
+      initialVariantIndex >= 0 && initialVariantIndex < product.variants.length
+        ? initialVariantIndex
+        : getFirstInStockVariantIndex(product);
+    const activeVariant = product.variants[Math.max(0, preferredIdx)];
+    setVariantIdx(Math.max(0, preferredIdx));
     setCustomColor(activeVariant.color);
     setSide(product.defaultSide);
-    setSelectedSize(product.sizes.includes('L') ? 'L' : product.sizes[0]);
+    setSelectedSize(getFirstInStockSize(product, activeVariant, 'L'));
     setQuantity(1);
   }, [product, initialVariantIndex]);
 
@@ -89,16 +99,21 @@ export function ProductModal({
 
   const activeVariant = product.variants[variantIdx] ?? product.variants[0];
   const chosenColor = customColor || activeVariant.color;
-  const displayPrice = getDisplayPrice(product);
+  const displayPrice = getVariantDisplayPrice(product, activeVariant);
+  const regularPrice = getVariantRegularPrice(product, activeVariant);
   const currentIndex = products.findIndex((p) => p.id === product.id);
   const prevProduct = products[(currentIndex - 1 + products.length) % products.length];
   const nextProduct = products[(currentIndex + 1) % products.length];
+
+  const selectedSizeStock = getVariantSizeStock(activeVariant, selectedSize);
+  const selectedSizeInStock = isVariantSizeInStock(activeVariant, selectedSize);
 
   const primaryWaUrl = buildWhatsAppOrderUrl(
     product,
     selectedSize,
     chosenColor,
-    'primary'
+    'primary',
+    quantity
   );
   const isCustomColorDifferent =
     chosenColor.toLowerCase() !== activeVariant.color.toLowerCase();
@@ -190,7 +205,7 @@ export function ProductModal({
               {BRAND_CONFIG.promo.active && (
                 <>
                   <span className="text-base text-brand-secondary line-through">
-                    {formatPrice(product.regularPrice)}
+                    {formatPrice(regularPrice)}
                   </span>
                   <span className="text-[12px] font-medium text-brand-secondary">
                     {BRAND_CONFIG.promo.label} · Ends {BRAND_CONFIG.promo.endLabel}
@@ -216,6 +231,7 @@ export function ProductModal({
                 <div className="mb-2.5 flex flex-wrap gap-2">
                   {product.variants.map((v, idx) => {
                     const selected = idx === variantIdx && !isCustomColorDifferent;
+                    const inStock = isVariantInStock(product, v);
                     return (
                       <button
                         key={v.color}
@@ -223,19 +239,25 @@ export function ProductModal({
                         onClick={() => {
                           setVariantIdx(idx);
                           setCustomColor(v.color);
+                          setSelectedSize((curr) => getFirstInStockSize(product, v, curr));
                         }}
                         aria-pressed={selected}
                         className={`inline-flex h-8 items-center gap-2 px-3 text-[12px] font-medium transition-colors ${
                           selected
                             ? 'bg-brand-btn text-brand-btn-text'
                             : 'hairline-all bg-brand-surface text-brand-primary hover:border-brand-primary'
-                        }`}
+                        } ${!inStock ? 'opacity-55' : ''}`}
                       >
                         <span
                           className="h-3 w-3 rounded-full border border-black/15"
                           style={{ backgroundColor: v.swatchHex }}
                         />
                         <span>{v.color}</span>
+                        {!inStock && (
+                          <span className="text-[10px] uppercase tracking-[0.06em] opacity-80">
+                            Out of Stock
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -306,23 +328,41 @@ export function ProductModal({
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 {product.sizes.map((size) => {
                   const active = size === selectedSize;
+                  const sizeAvailable = isVariantSizeInStock(activeVariant, size);
                   return (
                     <button
                       key={size}
                       type="button"
+                      disabled={!sizeAvailable}
                       onClick={() => setSelectedSize(size)}
                       aria-pressed={active}
+                      aria-label={`Size ${size}${sizeAvailable ? '' : ' (Sold out)'}`}
                       className={`h-10 text-[12px] font-medium transition-colors duration-200 ${
-                        active
-                          ? 'bg-brand-btn text-brand-btn-text'
-                          : 'hairline-all bg-brand-surface text-brand-primary hover:border-brand-primary'
+                        !sizeAvailable
+                          ? 'hairline-all cursor-not-allowed bg-brand-surface/50 text-brand-secondary/50 line-through'
+                          : active
+                            ? 'bg-brand-btn text-brand-btn-text'
+                            : 'hairline-all bg-brand-surface text-brand-primary hover:border-brand-primary'
                       }`}
                     >
-                      {size}
+                      {size === '2XL' ? 'XXL' : size}
                     </button>
                   );
                 })}
               </div>
+              {activeVariant.outOfStock ? (
+                <p className="mt-2 text-[12px] font-medium text-red-600 dark:text-red-400">
+                  {activeVariant.color} is currently out of stock.
+                </p>
+              ) : (
+                selectedSizeStock !== null && (
+                  <p className="mt-2 text-[11.5px] text-brand-secondary">
+                    {selectedSizeInStock
+                      ? `${activeVariant.color} · ${selectedSize}: ${selectedSizeStock} in stock`
+                      : `${activeVariant.color} · ${selectedSize}: Out of Stock`}
+                  </p>
+                )
+              )}
             </div>
 
             {/* Quantity (supports bulk orders) */}
@@ -368,16 +408,20 @@ export function ProductModal({
             <div className="mt-6 flex flex-col gap-2.5">
               <button
                 type="button"
+                disabled={!selectedSizeInStock}
                 onClick={() => {
                   onAddToCart(product, chosenColor, selectedSize, quantity);
                   onClose();
                 }}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap bg-brand-btn px-6 text-[13px] font-medium tracking-[0.05em] text-brand-btn-text transition-opacity duration-200 hover:opacity-85"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap bg-brand-btn px-6 text-[13px] font-medium tracking-[0.05em] text-brand-btn-text transition-opacity duration-200 hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <ShoppingBag className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
                 <span>
-                  Add {quantity > 1 ? `${quantity} ` : ''}to Bag ·{' '}
-                  {formatPrice(displayPrice * quantity)}
+                  {selectedSizeInStock
+                    ? `Add ${quantity > 1 ? `${quantity} ` : ''}to Bag · ${formatPrice(displayPrice * quantity)}`
+                    : activeVariant.outOfStock
+                      ? `Out of Stock (${chosenColor})`
+                      : `Out of Stock (${chosenColor} · ${selectedSize})`}
                 </span>
               </button>
 
@@ -385,6 +429,7 @@ export function ProductModal({
                 href={primaryWaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackWhatsAppTap(product)}
                 className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap hairline-all bg-brand-surface px-4 text-[12px] font-medium text-brand-primary transition-colors duration-200 hover:border-brand-primary"
               >
                 <span>Direct WhatsApp Order ({BRAND_CONFIG.phoneDisplayPrimary})</span>
@@ -393,6 +438,8 @@ export function ProductModal({
 
               <p className="mt-1 text-[11.5px] leading-relaxed text-brand-secondary">
                 MoMo: {BRAND_CONFIG.payment.accountNumber} ({BRAND_CONFIG.payment.accountName}) — reference your name when paying.
+                <br />
+                Delivery days: <span className="font-medium text-brand-primary">{BRAND_CONFIG.deliveryDays}</span>.
               </p>
             </div>
           </div>
