@@ -6,6 +6,7 @@ import { TeeCarousel } from './components/TeeCarousel';
 import { FeaturedDrop } from './components/FeaturedDrop';
 import { StudioLookbook } from './components/StudioLookbook';
 import { CollectionGrid } from './components/CollectionGrid';
+import { PromoVideoSection } from './components/PromoVideoSection';
 import { BrandStory } from './components/BrandStory';
 import { Footer } from './components/Footer';
 import { ProductModal } from './components/ProductModal';
@@ -160,6 +161,7 @@ export default function App() {
           onAddToCart={handleAddToCart}
           onOpenSizeGuide={() => setSizeGuideOpen(true)}
         />
+        <PromoVideoSection />
         <BrandStory />
       </main>
 

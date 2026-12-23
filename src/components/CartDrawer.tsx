@@ -5,7 +5,6 @@ import {
   Copy,
   Minus,
   Plus,
-  RefreshCw,
   ShieldCheck,
   Trash2,
   X,
@@ -106,35 +105,15 @@ export function CartDrawer({
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [companyWebsite, setCompanyWebsite] = useState(''); // Honeypot
 
-  const [captchaQuestion, setCaptchaQuestion] = useState('');
-  const [captchaToken, setCaptchaToken] = useState('');
-  const [captchaAnswer, setCaptchaAnswer] = useState('');
-
   const [copiedMomo, setCopiedMomo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [orderResult, setOrderResult] = useState<OrderResult | null>(null);
 
-  const loadCaptcha = async () => {
-    try {
-      const res = await fetch('/api/captcha', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = (await res.json()) as { question?: string; token?: string };
-      if (data.question && data.token) {
-        setCaptchaQuestion(data.question);
-        setCaptchaToken(data.token);
-        setCaptchaAnswer('');
-      }
-    } catch {
-      setCaptchaQuestion('Unable to load verification.');
-    }
-  };
-
   useEffect(() => {
     if (!open) return;
     setOrderResult(null);
     setErrorMsg('');
-    loadCaptcha();
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -193,8 +172,6 @@ export function CartDrawer({
           paymentRefNote,
           consentAccepted,
           companyWebsite,
-          captchaToken,
-          captchaAnswer,
           items: items.map((it) => ({
             productId: it.product.id,
             color: it.color,
@@ -207,7 +184,6 @@ export function CartDrawer({
       const data = (await res.json()) as OrderResult & { error?: string };
       if (!res.ok) {
         setErrorMsg(data.error || 'Could not submit order. Please try again.');
-        loadCaptcha();
         return;
       }
 
@@ -620,35 +596,6 @@ export function CartDrawer({
                   />
                 </div>
 
-                {/* Signed Math CAPTCHA */}
-                <div className="hairline-all bg-brand-surface p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="order-captcha"
-                      className="text-[12px] font-medium text-brand-primary"
-                    >
-                      Verification: {captchaQuestion || 'Loading...'}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={loadCaptcha}
-                      aria-label="Refresh verification question"
-                      className="inline-flex h-7 w-7 items-center justify-center text-brand-secondary hover:text-brand-primary"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <input
-                    id="order-captcha"
-                    type="number"
-                    required
-                    value={captchaAnswer}
-                    onChange={(e) => setCaptchaAnswer(e.target.value)}
-                    placeholder="Enter answer"
-                    className="mt-2 h-10 w-full hairline-all bg-brand-bg px-3 tabular-nums text-[13px] text-brand-primary"
-                  />
-                </div>
-
                 {/* Privacy Consent & Notice */}
                 <label className="flex items-start gap-2.5 text-[12px] leading-relaxed text-brand-secondary">
                   <input
@@ -680,7 +627,7 @@ export function CartDrawer({
               >
                 <span>
                   {submitting
-                    ? 'Verifying & sending...'
+                    ? 'Sending order...'
                     : `Place Order · ${formatPrice(subtotal)}`}
                 </span>
               </button>

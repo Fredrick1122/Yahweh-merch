@@ -20,7 +20,6 @@ import {
   sanitizePhone,
   sanitizeText,
   slugifyId,
-  verifyCaptchaChallenge,
   verifyMetaWebhookSignature,
   verifyPassword,
 } from './server/security.ts';
@@ -391,14 +390,6 @@ async function createApp() {
       if (payload.consentAccepted !== true) {
         res.status(400).json({
           error: 'Please accept the privacy notice before placing your order.',
-        });
-        return;
-      }
-
-      // Server-verified CAPTCHA check
-      if (!verifyCaptchaChallenge(payload.captchaToken, payload.captchaAnswer)) {
-        res.status(400).json({
-          error: 'Verification check failed. Please solve the new math question.',
         });
         return;
       }
